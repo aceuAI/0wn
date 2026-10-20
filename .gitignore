@@ -1,0 +1,6 @@
+node_modules
+dist
+.aria2_session
+*.log
+venv
+bin/

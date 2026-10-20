@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "0wn - Download Manager & YouTube Grabber",
+  "version": "1.0.0",
+  "description": "Send downloads and YouTube videos straight to 0wn with one click, keyboard shortcuts or context menu.",
+  "permissions": [
+    "activeTab",
+    "contextMenus",
+    "storage",
+    "notifications"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:6800/*",
+    "http://localhost:6800/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "commands": {
+    "download-current-tab": {
+      "suggested_key": {
+        "default": "Alt+P",
+        "mac": "Alt+P"
+      },
+      "description": "Send current tab/YouTube video to 0wn"
+    }
+  }
+}
