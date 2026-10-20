@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>0wn Quick Grabber</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    body {
+      width: 320px;
+      padding: 16px;
+      background: #09090b;
+      color: #f4f4f5;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #9333ea, #4f46e5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 14px;
+      color: white;
+    }
+    .title-group h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .title-group p {
+      font-size: 11px;
+      color: #a1a1aa;
+    }
+    .conn {
+      margin-left: auto;
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 3px 7px;
+      border-radius: 999px;
+      border: 1px solid #3f3f46;
+      color: #a1a1aa;
+      background: #18181b;
+    }
+    .conn.on {
+      color: #34d399;
+      border-color: rgba(52, 211, 153, 0.35);
+      background: rgba(52, 211, 153, 0.08);
+    }
+    .conn.off {
+      color: #fbbf24;
+      border-color: rgba(251, 191, 36, 0.35);
+      background: rgba(251, 191, 36, 0.08);
+    }
+    .dest {
+      margin-top: 6px;
+      font-size: 10px;
+      color: #71717a;
+      font-family: monospace;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .page-card {
+      background: #18181b;
+      border: 1px solid #27272a;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .page-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #e4e4e7;
+      margin-bottom: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .page-url {
+      font-size: 10px;
+      color: #71717a;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-family: monospace;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(147, 51, 234, 0.15);
+      color: #c084fc;
+      border: 1px solid rgba(147, 51, 234, 0.3);
+      margin-top: 8px;
+    }
+    .badge.yt {
+      background: rgba(239, 68, 68, 0.15);
+      color: #f87171;
+      border-color: rgba(239, 68, 68, 0.3);
+    }
+    .options {
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #d4d4d8;
+      margin-bottom: 6px;
+    }
+    select {
+      width: 100%;
+      background: #18181b;
+      border: 1px solid #27272a;
+      color: #f4f4f5;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      outline: none;
+    }
+    select:focus {
+      border-color: #9333ea;
+    }
+    button.btn-primary {
+      width: 100%;
+      padding: 10px;
+      border-radius: 10px;
+      border: none;
+      background: linear-gradient(135deg, #9333ea, #4f46e5);
+      color: white;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: 0 4px 14px rgba(147, 51, 234, 0.35);
+      transition: opacity 0.15s;
+    }
+    button.btn-primary:hover {
+      opacity: 0.95;
+    }
+    button.btn-primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .status {
+      margin-top: 10px;
+      font-size: 11px;
+      text-align: center;
+      min-height: 16px;
+    }
+    .status.success { color: #34d399; }
+    .status.error { color: #f87171; }
+    .footer {
+      margin-top: 12px;
+      padding-top: 8px;
+      border-top: 1px solid #27272a;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: #71717a;
+    }
+    .footer a {
+      color: #c084fc;
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="logo">0</div>
+    <div class="title-group">
+      <h1>0wn Downloader</h1>
+      <p>Quick Media & File Grabber</p>
+    </div>
+    <span class="conn" id="connState">Checking…</span>
+  </div>
+
+  <div class="page-card">
+    <div class="page-title" id="pageTitle">Detecting tab...</div>
+    <div class="page-url" id="pageUrl">--</div>
+    <span class="badge" id="typeBadge">Direct Link</span>
+  </div>
+
+  <div class="options" id="qualitySection">
+    <label for="qualitySelect">Quality / Format</label>
+    <select id="qualitySelect">
+      <option value="best">Best Available (Max Video + Audio)</option>
+      <option value="1080p">1080p Full HD</option>
+      <option value="720p">720p HD</option>
+      <option value="audio">Extract Audio (320k MP3)</option>
+    </select>
+    <div class="dest" id="destFolder">Saves to: —</div>
+  </div>
+
+  <button class="btn-primary" id="downloadBtn">
+    Send to 0wn
+  </button>
+
+  <div class="status" id="statusMsg"></div>
+
+  <div class="footer">
+    <span>Shortcut: <kbd>Alt+P</kbd></span>
+    <a href="http://127.0.0.1:6800" target="_blank">Open 0wn UI ↗</a>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
