@@ -2,7 +2,20 @@ import { spawn, ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
 import { getBinaries } from './aria2-service';
+import { DEFAULT_FILENAME_TEMPLATE } from '../shared/types.js';
 import type { YouTubeMediaInfo, YouTubeFormatInfo, DownloadTask } from '../shared/types';
+
+/**
+ * Child env with ./bin prepended to PATH so yt-dlp finds deno (JS runtime) and
+ * ffmpeg without us having to hardcode absolute paths.
+ */
+function childEnv(binDir: string): NodeJS.ProcessEnv {
+  const pathKey = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
+  return {
+    ...process.env,
+    [pathKey]: `${binDir}${path.delimiter}${process.env[pathKey] || ''}`
+  };
+}
 
 export class YtdlpService {
   /**
@@ -22,7 +35,7 @@ export class YtdlpService {
         '--ffmpeg-location', ffmpeg
       ];
 
-      const child = spawn(ytdlp, args);
+      const child = spawn(ytdlp, args, { env: childEnv(path.dirname(ytdlp)) });
       let stdout = '';
       let stderr = '';
 
@@ -95,13 +108,19 @@ export class YtdlpService {
       status: 'downloading' | 'completed' | 'error';
       filePath?: string;
       error?: string;
-    }) => void
+    }) => void,
+    options: { filenameTemplate?: string } = {}
   ): ChildProcess {
     const { ytdlp, ffmpeg } = getBinaries();
 
     if (!fs.existsSync(task.saveFolder)) {
       fs.mkdirSync(task.saveFolder, { recursive: true });
     }
+
+    const template =
+      options.filenameTemplate && options.filenameTemplate.includes('%(ext)s')
+        ? options.filenameTemplate
+        : DEFAULT_FILENAME_TEMPLATE;
 
     const args = [
       task.url,
@@ -113,7 +132,7 @@ export class YtdlpService {
       '--ffmpeg-location', ffmpeg,
       '--paths', task.saveFolder,
       '--paths', `temp:${task.saveFolder}`,
-      '--output', '%(title)s [%(id)s].%(ext)s',
+      '--output', template,
       '--print', 'after_move:filepath',
       '--embed-metadata',
       '--embed-thumbnail'
@@ -133,7 +152,7 @@ export class YtdlpService {
     }
 
     console.log(`[YtdlpService] Spawning: ${ytdlp} ${args.join(' ')}`);
-    const child = spawn(ytdlp, args);
+    const child = spawn(ytdlp, args, { env: childEnv(path.dirname(ytdlp)) });
 
     let finalFilePath = '';
     let stderrOutput = '';
@@ -189,12 +208,20 @@ export class YtdlpService {
 
     child.on('close', (code) => {
       if (code === 0) {
+        let finalSize = task.totalBytes || task.downloadedBytes || 0;
+        if (finalFilePath) {
+          try {
+            finalSize = fs.statSync(finalFilePath).size;
+          } catch {
+            // keep the reported size if the path cannot be stat'ed
+          }
+        }
         onProgress({
           percent: 100,
           speed: 0,
           eta: 0,
-          downloadedBytes: task.totalBytes || 100,
-          totalBytes: task.totalBytes || 100,
+          downloadedBytes: finalSize,
+          totalBytes: finalSize,
           status: 'completed',
           filePath: finalFilePath || undefined
         });

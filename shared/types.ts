@@ -2,6 +2,8 @@ export type DownloadStatus = 'queued' | 'downloading' | 'paused' | 'completed' |
 
 export type DownloadType = 'direct' | 'youtube' | 'torrent';
 
+export type QualityOption = 'best' | '1080p' | '720p' | 'audio';
+
 export interface DownloadTask {
   id: string;
   url: string;
@@ -22,6 +24,8 @@ export interface DownloadTask {
   completedAt?: number;
   quality?: string;
   format?: string;
+  /** Set when a task was interrupted by an app restart and should auto-resume. */
+  resumeOnBoot?: boolean;
 }
 
 export interface YouTubeFormatInfo {
@@ -47,11 +51,51 @@ export interface YouTubeMediaInfo {
   formats: YouTubeFormatInfo[];
 }
 
-export interface AppSettings {
-  downloadFolder: string;
-  maxActiveDownloads: number;
-  speedLimit: number; // in KB/s, 0 = unlimited
-  preferredQuality: 'best' | '1080p' | '720p' | 'audio';
-  autoStart: boolean;
-  port: number;
+/** Per-kind destination folders, so music never lands in the middle of movies. */
+export interface DownloadFolders {
+  video: string;
+  audio: string;
+  files: string;
+  torrents: string;
 }
+
+export interface AppSettings {
+  folders: DownloadFolders;
+  maxActiveDownloads: number;
+  speedLimit: number; // KB/s, 0 = unlimited
+  preferredQuality: QualityOption;
+  autoStart: boolean;
+  resumeOnStart: boolean;
+  port: number;
+  filenameTemplate: string;
+  recentFolders: string[];
+}
+
+export interface SettingsError {
+  field: string;
+  message: string;
+}
+
+export interface DirectoryEntry {
+  name: string;
+  path: string;
+}
+
+export interface DirectoryListing {
+  path: string | null;
+  parent: string | null;
+  entries: DirectoryEntry[];
+  roots?: DirectoryEntry[];
+}
+
+export interface BinaryInfo {
+  path: string;
+  available: boolean;
+  version?: string;
+}
+
+export type BinaryStatusMap = Record<'aria2c' | 'ytdlp' | 'ffmpeg', BinaryInfo>;
+
+export const QUALITY_OPTIONS: QualityOption[] = ['best', '1080p', '720p', 'audio'];
+
+export const DEFAULT_FILENAME_TEMPLATE = '%(title)s [%(id)s].%(ext)s';

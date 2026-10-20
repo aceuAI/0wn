@@ -43,6 +43,37 @@
       font-size: 11px;
       color: #a1a1aa;
     }
+    .conn {
+      margin-left: auto;
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 3px 7px;
+      border-radius: 999px;
+      border: 1px solid #3f3f46;
+      color: #a1a1aa;
+      background: #18181b;
+    }
+    .conn.on {
+      color: #34d399;
+      border-color: rgba(52, 211, 153, 0.35);
+      background: rgba(52, 211, 153, 0.08);
+    }
+    .conn.off {
+      color: #fbbf24;
+      border-color: rgba(251, 191, 36, 0.35);
+      background: rgba(251, 191, 36, 0.08);
+    }
+    .dest {
+      margin-top: 6px;
+      font-size: 10px;
+      color: #71717a;
+      font-family: monospace;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .page-card {
       background: #18181b;
       border: 1px solid #27272a;
@@ -161,6 +192,7 @@
       <h1>0wn Downloader</h1>
       <p>Quick Media & File Grabber</p>
     </div>
+    <span class="conn" id="connState">Checking…</span>
   </div>
 
   <div class="page-card">
@@ -177,6 +209,7 @@
       <option value="720p">720p HD</option>
       <option value="audio">Extract Audio (320k MP3)</option>
     </select>
+    <div class="dest" id="destFolder">Saves to: —</div>
   </div>
 
   <button class="btn-primary" id="downloadBtn">

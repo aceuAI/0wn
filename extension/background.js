@@ -18,11 +18,14 @@ async function sendTo0wn(url, title = '', quality = 'best') {
     }
 
     const data = await res.json();
+    const folder = data.saveFolder ? String(data.saveFolder).split(/[\\/]+/).filter(Boolean).pop() : '';
     chrome.notifications?.create({
       type: 'basic',
       iconUrl: 'icons/icon48.png',
       title: '0wn Download Started',
-      message: `Downloading: ${data.title || url}`
+      message: folder
+        ? `Downloading: ${data.title || url}\nSaving to ${folder}`
+        : `Downloading: ${data.title || url}`
     });
     return data;
   } catch (err) {

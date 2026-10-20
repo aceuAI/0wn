@@ -5,11 +5,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx server/index.ts",
+    "dev": "tsx watch server/index.ts --dev",
     "dev:ui": "vite",
     "build": "vite build",
-    "start": "NODE_ENV=production tsx server/index.ts",
-    "test": "node --test"
+    "start": "tsx server/index.ts",
+    "serve": "npm run build && tsx server/index.ts",
+    "setup": "node scripts/setup-binaries.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/settings-store.test.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.0.0",

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Download,
   Plus,
@@ -18,10 +18,19 @@ import {
   ShieldCheck,
   RefreshCw
 } from 'lucide-react';
-import type { DownloadTask, AppSettings } from '../shared/types.js';
+import type { DownloadTask, AppSettings, BinaryStatusMap } from '../shared/types.js';
 import { TaskItem } from './components/TaskItem.js';
 import { AddTaskModal } from './components/AddTaskModal.js';
-import { formatBytes, formatSpeed } from './lib/utils.js';
+import { SettingsModal } from './components/SettingsModal.js';
+import { formatSpeed } from './lib/utils.js';
+
+type HealthResponse = {
+  status: string;
+  version: string;
+  port: number;
+  settingsPath?: string;
+  binaries: BinaryStatusMap;
+};
 
 export function App() {
   const [tasks, setTasks] = useState<DownloadTask[]>([]);
@@ -31,6 +40,15 @@ export function App() {
   const [filter, setFilter] = useState<'all' | 'downloading' | 'completed' | 'media'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [wsConnected, setWsConnected] = useState(false);
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const showToast = (message: string) => {
+    setToast(message);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2800);
+  };
 
   // Fetch initial tasks and settings
   const fetchTasks = async () => {
@@ -60,6 +78,10 @@ export function App() {
   useEffect(() => {
     fetchTasks();
     fetchSettings();
+    fetch('/api/health')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => data && setHealth(data))
+      .catch(() => {});
 
     // WebSocket connection for real-time updates
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -146,6 +168,32 @@ export function App() {
     setTasks((prev) => prev.filter((t) => t.id !== id));
   };
 
+  const handleOpenFile = async (task: DownloadTask) => {
+    const res = await fetch(`/api/tasks/${task.id}/open`, { method: 'POST' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      showToast(data.error || 'Could not open that file');
+    }
+  };
+
+  const handleReveal = async (task: DownloadTask) => {
+    const res = await fetch(`/api/tasks/${task.id}/reveal`, { method: 'POST' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      showToast(data.error || 'Could not open that folder');
+    }
+  };
+
+  const handleCopyPath = async (task: DownloadTask) => {
+    const target = task.filePath || task.saveFolder;
+    try {
+      await navigator.clipboard.writeText(target);
+      showToast('Path copied to clipboard');
+    } catch {
+      showToast('Could not copy the path');
+    }
+  };
+
   // Filter tasks
   const filteredTasks = tasks.filter((t) => {
     const matchesSearch =
@@ -222,6 +270,13 @@ export function App() {
           {/* Right Action buttons */}
           <div className="flex items-center gap-3">
             <button
+              onClick={() => setIsSettingsOpen(true)}
+              title="Settings"
+              className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition"
+            >
+              <SettingsIcon className="w-4 h-4" />
+            </button>
+            <button
               onClick={() => setIsAddModalOpen(true)}
               className="px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-purple-600/25 flex items-center gap-2 transition cursor-pointer"
             >
@@ -233,6 +288,28 @@ export function App() {
 
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
+        {/* Missing engine warning */}
+        {health && Object.entries(health.binaries).some(([, info]) => !info.available) && (
+          <div className="bg-amber-950/40 border border-amber-500/30 rounded-2xl p-4 flex items-start gap-3">
+            <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-200/90 space-y-1">
+              <p className="font-semibold text-amber-200">Some download engines are missing</p>
+              <p>
+                Not found:{' '}
+                {Object.entries(health.binaries)
+                  .filter(([, info]) => !info.available)
+                  .map(([name]) => name)
+                  .join(', ')}
+                . Direct downloads or YouTube downloads will fail until they are installed.
+              </p>
+              <p>
+                Run <code className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 font-mono">npm run setup</code> in
+                the 0wn folder, then restart <code className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 font-mono">npm run dev</code>.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Brave Extension Callout Card */}
         <div className="relative overflow-hidden bg-gradient-to-r from-purple-950/40 via-zinc-900 to-indigo-950/30 border border-purple-500/20 rounded-2xl p-5 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
@@ -253,7 +330,7 @@ export function App() {
           </div>
           <div className="flex items-center gap-2">
             <span className="text-xs text-zinc-400 font-mono bg-zinc-950 px-3 py-1.5 rounded-lg border border-zinc-800">
-              Listening on 127.0.0.1:6800
+              Listening on {window.location.host}
             </span>
           </div>
         </div>
@@ -330,6 +407,9 @@ export function App() {
                 onPause={handlePause}
                 onResume={handleResume}
                 onDelete={handleDelete}
+                onOpenFile={handleOpenFile}
+                onReveal={handleReveal}
+                onCopyPath={handleCopyPath}
               />
             ))
           )}
@@ -340,8 +420,29 @@ export function App() {
       <AddTaskModal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
+        settings={settings}
         onAdd={handleAddTask}
       />
+
+      {/* Settings Modal */}
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        settings={settings}
+        health={health}
+        onSaved={(saved) => {
+          setSettings(saved);
+          showToast('Settings saved');
+        }}
+      />
+
+      {/* Toast */}
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-[70] px-4 py-3 rounded-xl bg-zinc-900 border border-purple-500/40 text-xs text-zinc-100 shadow-2xl shadow-black/50 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

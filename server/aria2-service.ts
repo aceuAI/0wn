@@ -1,4 +1,4 @@
-import { spawn, ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -7,28 +7,106 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 
+const IS_WIN = process.platform === 'win32';
+
+function exeName(base: string) {
+  return IS_WIN ? `${base}.exe` : base;
+}
+
+/** Look an executable up on PATH (Windows is case-insensitive, so the plain name is enough). */
+function findOnPath(base: string): string | null {
+  const dirs = (process.env.PATH || process.env.Path || '').split(path.delimiter).filter(Boolean);
+  const candidates = IS_WIN
+    ? (process.env.PATHEXT || '.EXE;.CMD;.BAT;.COM').split(';').map((ext) => `${base}${ext}`)
+    : [base];
+
+  for (const dir of dirs) {
+    for (const candidate of candidates) {
+      const full = path.join(dir, candidate);
+      try {
+        if (fs.existsSync(full) && fs.statSync(full).isFile()) return full;
+      } catch {
+        // unreadable directory, keep looking
+      }
+    }
+  }
+  return null;
+}
+
+/** Absolute path when the tool ships in ./bin or ./venv/bin, otherwise its PATH name. */
+function resolveBinary(base: string): string {
+  const local = [
+    path.join(PROJECT_ROOT, 'bin', exeName(base)),
+    path.join(PROJECT_ROOT, 'venv', 'bin', exeName(base))
+  ];
+
+  for (const candidate of local) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return findOnPath(base) || exeName(base);
+}
+
 export function getBinaries() {
-  const isWin = process.platform === 'win32';
-  
-  // Aria2 binary
-  let aria2 = path.join(PROJECT_ROOT, 'bin', isWin ? 'aria2c.exe' : 'aria2c');
-  if (!fs.existsSync(aria2)) {
-    aria2 = isWin ? 'aria2c.exe' : 'aria2c';
-  }
+  return {
+    aria2: resolveBinary('aria2c'),
+    ffmpeg: resolveBinary('ffmpeg'),
+    ytdlp: resolveBinary('yt-dlp')
+  };
+}
 
-  // FFmpeg binary
-  let ffmpeg = path.join(PROJECT_ROOT, 'bin', isWin ? 'ffmpeg.exe' : 'ffmpeg');
-  if (!fs.existsSync(ffmpeg)) {
-    ffmpeg = isWin ? 'ffmpeg.exe' : 'ffmpeg';
-  }
+export interface BinaryStatus {
+  path: string;
+  available: boolean;
+  version?: string;
+}
 
-  // yt-dlp binary
-  let ytdlp = path.join(PROJECT_ROOT, 'venv', 'bin', isWin ? 'yt-dlp.exe' : 'yt-dlp');
-  if (!fs.existsSync(ytdlp)) {
-    ytdlp = isWin ? 'yt-dlp.exe' : 'yt-dlp';
-  }
+const versionCache: Record<string, string> = {};
 
-  return { aria2, ffmpeg, ytdlp };
+/** Probe engine versions once per app start (used by the Settings tab). */
+export function refreshBinaryVersions(): void {
+  const { aria2, ffmpeg, ytdlp } = getBinaries();
+  const probes: Array<[string, string, string[]]> = [
+    ['aria2c', aria2, ['--version']],
+    ['ytdlp', ytdlp, ['--version']],
+    ['ffmpeg', ffmpeg, ['-version']]
+  ];
+
+  for (const [key, binary, args] of probes) {
+    try {
+      const result = spawnSync(binary, args, { encoding: 'utf8', timeout: 5000, windowsHide: true });
+      if (result.status !== 0 || !result.stdout) continue;
+      const first = result.stdout.split(/\r?\n/)[0] || '';
+      if (key === 'aria2c') versionCache[key] = (first.match(/version\s+([\w.]+)/i) || [, first])[1] as string;
+      else if (key === 'ffmpeg') versionCache[key] = (first.match(/ffmpeg version\s+(\S+)/i) || [, first])[1] as string;
+      else versionCache[key] = first.trim();
+    } catch {
+      // version display is optional
+    }
+  }
+}
+
+/** Reports which external engines are usable, for /api/health and the start-up banner. */
+export function getBinaryStatus(): Record<'aria2c' | 'ytdlp' | 'ffmpeg', BinaryStatus> {
+  const check = (base: string): BinaryStatus => {
+    const local = [
+      path.join(PROJECT_ROOT, 'bin', exeName(base)),
+      path.join(PROJECT_ROOT, 'venv', 'bin', exeName(base))
+    ];
+    for (const candidate of local) {
+      if (fs.existsSync(candidate)) return { path: candidate, available: true };
+    }
+    const found = findOnPath(base);
+    return found ? { path: found, available: true } : { path: exeName(base), available: false };
+  };
+
+  const withVersion = (key: string, status: BinaryStatus): BinaryStatus =>
+    status.available && versionCache[key] ? { ...status, version: versionCache[key] } : status;
+
+  return {
+    aria2c: withVersion('aria2c', check('aria2c')),
+    ytdlp: withVersion('ytdlp', check('yt-dlp')),
+    ffmpeg: withVersion('ffmpeg', check('ffmpeg'))
+  };
 }
 
 export class Aria2Daemon {
@@ -68,10 +146,10 @@ export class Aria2Daemon {
         `--max-connection-per-server=16`,
         `--split=16`,
         `--min-split-size=1M`,
-        `--input-file=${sessionFile}`,
         `--save-session=${sessionFile}`,
         `--save-session-interval=30`,
         `--check-certificate=false`,
+        `--disable-ipv6=true`,
         `--daemon=false`
       ];
 
@@ -94,8 +172,12 @@ export class Aria2Daemon {
           }
         });
 
-        this.process.on('error', (err) => {
-          console.error('[Aria2Daemon] Process error:', err);
+        this.process.on('error', (err: NodeJS.ErrnoException) => {
+          if (err.code === 'ENOENT') {
+            console.warn('[0wn] aria2c not found — direct file downloads are disabled. Run "npm run setup".');
+          } else {
+            console.error('[Aria2Daemon] Process error:', err.message);
+          }
           reject(err);
         });
 
@@ -109,6 +191,25 @@ export class Aria2Daemon {
         reject(e);
       }
     });
+  }
+
+  /** Push user settings (speed cap, queue size) to the running daemon. */
+  public async applyGlobalOptions(options: { maxConcurrentDownloads?: number; speedLimitKBps?: number }) {
+    const payload: Record<string, string> = {};
+
+    if (typeof options.maxConcurrentDownloads === 'number') {
+      payload['max-concurrent-downloads'] = String(Math.max(1, Math.round(options.maxConcurrentDownloads)));
+    }
+    if (typeof options.speedLimitKBps === 'number') {
+      payload['max-overall-download-limit'] = options.speedLimitKBps > 0 ? `${Math.round(options.speedLimitKBps)}K` : '0';
+    }
+    if (Object.keys(payload).length === 0) return;
+
+    try {
+      await this.rpcCall('aria2.changeGlobalOption', [payload]);
+    } catch (err) {
+      console.warn('[Aria2Daemon] Could not apply settings:', (err as Error).message);
+    }
   }
 
   public stop() {

@@ -6,20 +6,23 @@ import {
   FolderOpen,
   Video,
   FileDown,
-  Clock,
-  ArrowUpRight,
+  Copy,
+  ExternalLink,
   CheckCircle2,
   AlertCircle,
   HardDrive
 } from 'lucide-react';
 import type { DownloadTask } from '../../shared/types.js';
-import { formatBytes, formatSpeed, formatEta } from '../lib/utils.js';
+import { baseName, formatBytes, formatSpeed, formatEta } from '../lib/utils.js';
 
 interface TaskItemProps {
   task: DownloadTask;
   onPause: (id: string) => void;
   onResume: (id: string) => void;
   onDelete: (id: string) => void;
+  onOpenFile: (task: DownloadTask) => void;
+  onReveal: (task: DownloadTask) => void;
+  onCopyPath: (task: DownloadTask) => void;
 }
 
 export const TaskItem: React.FC<TaskItemProps> = ({
@@ -27,6 +30,9 @@ export const TaskItem: React.FC<TaskItemProps> = ({
   onPause,
   onResume,
   onDelete,
+  onOpenFile,
+  onReveal,
+  onCopyPath,
 }) => {
   const isCompleted = task.status === 'completed';
   const isDownloading = task.status === 'downloading';
@@ -87,6 +93,31 @@ export const TaskItem: React.FC<TaskItemProps> = ({
                   <Play className="w-4 h-4 fill-current" />
                 </button>
               )}
+              {isCompleted && task.filePath && (
+                <>
+                  <button
+                    onClick={() => onOpenFile(task)}
+                    title="Open file"
+                    className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => onReveal(task)}
+                    title="Show in folder"
+                    className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition"
+                  >
+                    <FolderOpen className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => onCopyPath(task)}
+                    title="Copy file path"
+                    className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition"
+                  >
+                    <Copy className="w-4 h-4" />
+                  </button>
+                </>
+              )}
               <button
                 onClick={() => onDelete(task.id)}
                 title="Remove task"
@@ -139,10 +170,14 @@ export const TaskItem: React.FC<TaskItemProps> = ({
                 </span>
               )}
 
-              <span>
-                {formatBytes(task.downloadedBytes)}
-                {task.totalBytes > 0 && ` / ${formatBytes(task.totalBytes)}`}
-              </span>
+              {task.totalBytes > 0 || task.downloadedBytes > 0 ? (
+                <span>
+                  {formatBytes(task.downloadedBytes)}
+                  {task.totalBytes > 0 && ` / ${formatBytes(task.totalBytes)}`}
+                </span>
+              ) : isCompleted ? (
+                <span className="text-zinc-500">Size unknown</span>
+              ) : null}
 
               {task.quality && (
                 <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] text-zinc-300 uppercase">
@@ -161,7 +196,7 @@ export const TaskItem: React.FC<TaskItemProps> = ({
               )}
               {isCompleted && task.saveFolder && (
                 <span className="flex items-center gap-1 text-zinc-500" title={task.saveFolder}>
-                  <HardDrive className="w-3 h-3" /> Saved in Downloads
+                  <HardDrive className="w-3 h-3" /> {baseName(task.saveFolder) || 'Downloads'}
                 </span>
               )}
             </div>
